@@ -31,7 +31,7 @@ export function DataTable<T>({
   activeRowKey,
 }: DataTableProps<T>) {
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-card">
+    <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-soft">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[720px] border-collapse text-sm">
           <thead className="bg-header">
@@ -39,7 +39,7 @@ export function DataTable<T>({
               {columns.map((column) => (
                 <th
                   key={column.key}
-                  className={`h-10 whitespace-nowrap border-b border-border px-3 font-semibold text-primaryText ${alignClasses[column.align ?? 'left']}`}
+                  className={`h-11 whitespace-nowrap border-b border-border px-3 text-[12px] font-semibold uppercase tracking-[0.08em] text-secondaryText ${alignClasses[column.align ?? 'left']}`}
                 >
                   {column.header}
                 </th>
@@ -61,7 +61,7 @@ export function DataTable<T>({
                   <tr
                     key={key}
                     onClick={() => onRowClick?.(row)}
-                    className={`${clickable ? 'cursor-pointer hover:bg-page' : ''} ${activeRowKey === key ? 'bg-page font-semibold' : ''}`}
+                    className={`${clickable ? 'cursor-pointer hover:bg-slate-50' : ''} ${activeRowKey === key ? 'bg-accentBg/70 font-semibold' : ''}`}
                   >
                     {columns.map((column) => (
                       <td

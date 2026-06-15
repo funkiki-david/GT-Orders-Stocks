@@ -6,10 +6,17 @@ import { AppShell } from '@/components/AppShell';
 import { Button } from '@/components/Button';
 import { Drawer } from '@/components/Drawer';
 import { FormField } from '@/components/FormField';
+import { MetricCard } from '@/components/MetricCard';
 import { PageHeader } from '@/components/PageHeader';
 import { SalesOrderDetail, type SalesOrderDetailsDraft } from '@/components/SalesOrderDetail';
 import { SearchBar } from '@/components/SearchBar';
+import { StatusText } from '@/components/StatusText';
 import { formatCurrency } from '@/lib/format';
+import {
+  billingStage,
+  documentStage,
+  normalizedPaymentStatus,
+} from '@/lib/sales-order-workflow';
 import type {
   CancelReason,
   FulfillmentStatus,
@@ -19,6 +26,7 @@ import type {
 } from '@/lib/types';
 
 type SortKey = 'date-desc' | 'date-asc' | 'sales-order-asc' | 'sales-order-desc' | 'customer-asc' | 'customer-desc';
+type QueueFilter = 'all' | 'open' | 'shipped-unpaid' | 'cancelled' | 'closed';
 
 type StatusDraft = {
   invoice: string;
@@ -213,6 +221,32 @@ function normalizeOrder(order: SalesOrder): SalesOrder {
   };
 }
 
+function queueFilterMatch(order: SalesOrder, filter: QueueFilter) {
+  const fulfillmentStatus = order.fulfillmentStatus ?? 'Open';
+  const paymentStatus = normalizedPaymentStatus(order);
+
+  switch (filter) {
+    case 'open':
+      return fulfillmentStatus === 'Open';
+    case 'shipped-unpaid':
+      return fulfillmentStatus === 'Shipped' && paymentStatus === 'Unpaid';
+    case 'cancelled':
+      return fulfillmentStatus === 'Cancelled';
+    case 'closed':
+      return fulfillmentStatus === 'Billed Closed' || paymentStatus === 'Paid';
+    default:
+      return true;
+  }
+}
+
+function queueFilterLabel(filter: QueueFilter) {
+  if (filter === 'open') return 'Open Orders';
+  if (filter === 'shipped-unpaid') return 'Shipped / Unpaid';
+  if (filter === 'cancelled') return 'Cancelled';
+  if (filter === 'closed') return 'Closed or Paid';
+  return 'All Orders';
+}
+
 function sortOrders(orders: SalesOrder[], sortKey: SortKey) {
   const sorted = [...orders];
 
@@ -377,6 +411,7 @@ function SalesOrdersContent() {
   const [orders, setOrders] = useState<SalesOrder[]>([]);
   const [query, setQuery] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('date-desc');
+  const [queueFilter, setQueueFilter] = useState<QueueFilter>('all');
   const [selectedInvoice, setSelectedInvoice] = useState<string>('');
   const [editingLine, setEditingLine] = useState<SalesOrderLineItem | null>(null);
   const [draftLine, setDraftLine] = useState<SalesOrderLineItem | null>(null);
@@ -550,13 +585,18 @@ function SalesOrdersContent() {
 
   const filteredOrders = useMemo(() => {
     const matchedOrders = query.trim() ? orders.filter((order) => orderMatchesQuery(order, query)) : orders;
+    const queueFilteredOrders = matchedOrders.filter((order) => queueFilterMatch(order, queueFilter));
 
-    return sortOrders(matchedOrders, sortKey);
-  }, [orders, query, sortKey]);
+    return sortOrders(queueFilteredOrders, sortKey);
+  }, [orders, query, queueFilter, sortKey]);
 
   const selectedOrder = filteredOrders.find((order) => order.invoice === selectedInvoice) ?? filteredOrders[0];
   const salesTotal = filteredOrders.reduce((sum, order) => sum + Number(order.subtotal || 0), 0);
   const customerCount = new Set(filteredOrders.map((order) => order.customer)).size;
+  const openOrdersCount = orders.filter((order) => queueFilterMatch(order, 'open')).length;
+  const shippedUnpaidCount = orders.filter((order) => queueFilterMatch(order, 'shipped-unpaid')).length;
+  const cancelledCount = orders.filter((order) => queueFilterMatch(order, 'cancelled')).length;
+  const closedCount = orders.filter((order) => queueFilterMatch(order, 'closed')).length;
 
   function openLineDrawer(line: SalesOrderLineItem) {
     setLineDrawerMode('edit');
@@ -884,10 +924,18 @@ function SalesOrdersContent() {
 
   return (
     <AppShell>
-      <PageHeader title="Sales Order" instruction="Step 1: select a Sales Order from the left. Step 2: review or edit details on the right." />
+      <PageHeader
+        eyebrow="Transactions"
+        title="Sales Order Management"
+        instruction="Create, review, and update customer orders with clearer transaction visibility, live item suggestions, and fulfillment status control."
+        meta={['Transactional workspace', 'Live item suggestions', 'Status-driven follow-up']}
+      />
 
-      <div className="mb-3 rounded-xl border border-border bg-card p-2.5 text-xs text-secondaryText">
-        Sales Orders and line items load from PostgreSQL. Status and line edits save to the database.
+      <div className="mb-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <MetricCard label="Sales Orders" value={filteredOrders.length} note="Visible after current search and sorting" />
+        <MetricCard label="Customers" value={customerCount} note="Distinct customer accounts in current result set" />
+        <MetricCard label="Total Amount" value={formatCurrency(salesTotal)} note="Subtotal from displayed orders" />
+        <MetricCard label="Open or Active" value={filteredOrders.filter((order) => (order.fulfillmentStatus ?? 'Open') !== 'Cancelled').length} note="Orders still operationally relevant" />
       </div>
 
       {isLoadingOrders ? (
@@ -908,9 +956,9 @@ function SalesOrdersContent() {
         </div>
       ) : null}
 
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card p-2.5 text-xs text-secondaryText">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card px-4 py-3 text-sm text-secondaryText shadow-soft">
         <span>
-          Shared data syncs automatically every 15 seconds.
+          Sales orders and line items load from PostgreSQL. Shared data refreshes automatically every 15 seconds.
           {lastSyncedAt ? ` Last synced ${lastSyncedAt.toLocaleTimeString()}.` : ''}
         </span>
         <Button size="small" onClick={() => loadSalesOrders(selectedInvoice, { showLoading: false })}>
@@ -927,34 +975,53 @@ function SalesOrdersContent() {
         </div>
       ) : null}
 
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2">
+      <div className="mb-4 rounded-2xl border border-border bg-card px-4 py-3 shadow-soft">
+        <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-helperText">Transaction Overview</div>
         <div className="flex flex-wrap gap-4 text-[13px] text-primaryText">
-          <span><strong>{filteredOrders.length}</strong> Sales Orders</span>
-          <span><strong>{customerCount}</strong> Customers</span>
-          <span><strong>{formatCurrency(salesTotal)}</strong> Total Amount</span>
+          <span><strong>{openOrdersCount}</strong> Open Orders</span>
+          <span><strong>{shippedUnpaidCount}</strong> Shipped / Unpaid</span>
+          <span><strong>{cancelledCount}</strong> Cancelled Orders</span>
+          <span><strong>{closedCount}</strong> Closed or Paid</span>
         </div>
       </div>
 
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-3 shadow-soft">
         <SearchBar value={query} onChange={handleSearch} placeholder="Search Sales Order / Customer / PO / Status / SKU" />
-        <Button variant="primary" onClick={openCreateDrawer}>Create Sales Order</Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-xs font-medium text-secondaryText" htmlFor="order-queue-filter">
+            Queue
+            <select
+              id="order-queue-filter"
+              value={queueFilter}
+              onChange={(event) => setQueueFilter(event.target.value as QueueFilter)}
+              className="h-9 rounded-xl border border-border bg-white px-3 text-[13px] text-primaryText"
+            >
+              <option value="all">All Orders</option>
+              <option value="open">Open Orders</option>
+              <option value="shipped-unpaid">Shipped / Unpaid</option>
+              <option value="cancelled">Cancelled</option>
+              <option value="closed">Closed or Paid</option>
+            </select>
+          </label>
+          <Button variant="primary" onClick={openCreateDrawer}>Create Sales Order</Button>
+        </div>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[460px_1fr]">
-        <section className="rounded-xl border border-border bg-card p-3">
-          <div className="mb-3 rounded-xl bg-warningBg p-3 text-sm text-warningText">
-            <strong>Step 1:</strong> Click a Sales Order below. The selected row turns bold and the detail opens on the right.
-          </div>
+        <section className="rounded-2xl border border-border bg-card p-3 shadow-soft">
 
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="font-title text-base font-semibold text-primaryText">Sales Order List</div>
+            <div>
+              <div className="font-title text-base font-semibold text-primaryText">Sales Order List</div>
+              <div className="text-xs text-helperText">Operational queue for review, status update, and exception handling</div>
+            </div>
             <div className="flex items-center gap-2">
               <label className="text-xs font-medium text-secondaryText" htmlFor="order-sort-left">Sort</label>
               <select
                 id="order-sort-left"
                 value={sortKey}
                 onChange={(event) => handleSortChange(event.target.value as SortKey)}
-                className="h-8 rounded-full border border-border bg-white px-3 text-[13px] text-primaryText"
+                className="h-9 rounded-xl border border-border bg-white px-3 text-[13px] text-primaryText"
               >
                 <option value="date-desc">Date: Newest</option>
                 <option value="date-asc">Date: Oldest</option>
@@ -966,13 +1033,19 @@ function SalesOrdersContent() {
             </div>
           </div>
 
+          <div className="mb-3 rounded-xl border border-accentText/15 bg-accentBg px-3 py-2 text-xs text-accentText">
+            Queue view: <strong>{queueFilterLabel(queueFilter)}</strong>. Selected sales order: <strong>{selectedOrder?.invoice ?? 'None'}</strong>
+          </div>
+
           <div className="overflow-hidden rounded-xl border border-border bg-card">
             <table className="w-full border-collapse text-[13px]">
               <thead className="bg-header">
                 <tr>
-                  <th className="h-9 w-[42%] border-b border-border px-2 text-left font-semibold text-primaryText">Sales Order #</th>
-                  <th className="h-9 w-[24%] border-b border-border px-2 text-left font-semibold text-primaryText">Date</th>
-                  <th className="h-9 w-[34%] border-b border-border px-2 text-left font-semibold text-primaryText">Customer</th>
+                  <th className="h-9 w-[28%] border-b border-border px-2 text-left font-semibold text-primaryText">Sales Order #</th>
+                  <th className="h-9 w-[18%] border-b border-border px-2 text-left font-semibold text-primaryText">Date</th>
+                  <th className="h-9 w-[24%] border-b border-border px-2 text-left font-semibold text-primaryText">Customer</th>
+                  <th className="h-9 w-[15%] border-b border-border px-2 text-left font-semibold text-primaryText">Fulfillment</th>
+                  <th className="h-9 w-[15%] border-b border-border px-2 text-left font-semibold text-primaryText">Billing</th>
                 </tr>
               </thead>
               <tbody>
@@ -983,22 +1056,40 @@ function SalesOrdersContent() {
                     <tr
                       key={order.invoice}
                       onClick={() => setSelectedInvoice(order.invoice)}
-                      className={`cursor-pointer hover:bg-page ${isSelected ? 'bg-page font-semibold' : ''}`}
+                      className={`cursor-pointer hover:bg-slate-50 ${isSelected ? 'bg-accentBg/70 font-semibold' : ''}`}
                     >
                       <td className="border-b border-border px-2 py-2 text-primaryText">{order.invoice}</td>
                       <td className="border-b border-border px-2 py-2 text-primaryText">{order.date}</td>
                       <td className="border-b border-border px-2 py-2 text-primaryText">{order.customer}</td>
+                      <td className="border-b border-border px-2 py-2">
+                        <StatusText kind="fulfillment" value={order.fulfillmentStatus ?? 'Open'} />
+                      </td>
+                      <td className="border-b border-border px-2 py-2 text-xs font-medium text-primaryText">
+                        {billingStage(order)}
+                      </td>
                     </tr>
                   );
                 })}
+                {!isLoadingOrders && !ordersError && filteredOrders.length === 0 ? (
+                  <tr>
+                    <td className="border-b border-border px-2 py-4 text-center text-secondaryText" colSpan={5}>
+                      No sales orders match the current queue and search.
+                    </td>
+                  </tr>
+                ) : null}
               </tbody>
             </table>
           </div>
         </section>
 
-        <section className="rounded-xl border-2 border-primaryButton/30 bg-white p-3">
+        <section className="rounded-2xl border border-primaryButton/20 bg-white p-3 shadow-soft">
           <div className="mb-3 rounded-xl bg-successBg p-3 text-sm text-successText">
-            <strong>Step 2:</strong> Review the selected Sales Order here. Current selection: <strong>{selectedOrder?.invoice ?? 'None'}</strong>
+            <strong>Order Review Panel:</strong> Review order detail, status, and line items from the selected transaction. Current selection: <strong>{selectedOrder?.invoice ?? 'None'}</strong>
+            {selectedOrder ? (
+              <span className="block mt-1">
+                Document stage: <strong>{documentStage(selectedOrder)}</strong>
+              </span>
+            ) : null}
           </div>
           <SalesOrderDetail
             order={selectedOrder}

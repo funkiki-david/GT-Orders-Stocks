@@ -11,7 +11,7 @@ export function SearchBar({ value, onChange, placeholder }: SearchBarProps) {
       value={value}
       onChange={(event) => onChange(event.target.value)}
       placeholder={placeholder}
-      className="h-[34px] w-full max-w-[760px] rounded-full border border-border bg-white px-4 text-sm text-primaryText"
+      className="h-10 w-full max-w-[760px] rounded-xl border border-border bg-white px-4 text-sm text-primaryText shadow-sm"
     />
   );
 }

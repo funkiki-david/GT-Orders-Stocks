@@ -7,6 +7,7 @@ import { AppShell } from '@/components/AppShell';
 import { Button } from '@/components/Button';
 import { Drawer } from '@/components/Drawer';
 import { FormField } from '@/components/FormField';
+import { MetricCard } from '@/components/MetricCard';
 import { PageHeader } from '@/components/PageHeader';
 import { SearchBar } from '@/components/SearchBar';
 import { StatusText } from '@/components/StatusText';
@@ -456,12 +457,17 @@ export default function CustomersPage() {
   return (
     <AppShell>
       <PageHeader
-        title="Customer"
-        instruction="Step 1: select a customer from the left. Step 2: review profile, orders, and order detail on the right."
+        eyebrow="Master Data"
+        title="Customer Accounts"
+        instruction="Maintain customer master data, review sales activity, and trace open order relationships from one workspace."
+        meta={['Customer master', 'Order-linked metrics', 'Shared live data']}
       />
 
-      <div className="mb-3 rounded-xl border border-border bg-card p-2.5 text-xs text-secondaryText">
-        Customer records load from PostgreSQL. Orders, sales total, and last order are calculated from Sales Orders.
+      <div className="mb-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <MetricCard label="Customers" value={filteredCustomers.length} note="Visible customer accounts in current view" />
+        <MetricCard label="Orders" value={orderTotal} note="Orders linked to displayed customers" />
+        <MetricCard label="Total Sales" value={formatCurrency(salesTotal)} note="Calculated from sales order subtotal" />
+        <MetricCard label="Waiting" value={waitingCount} note="Customers with unpaid or open follow-up context" />
       </div>
 
       {isLoadingCustomers ? (
@@ -476,9 +482,9 @@ export default function CustomersPage() {
         </div>
       ) : null}
 
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card p-2.5 text-xs text-secondaryText">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card px-4 py-3 text-sm text-secondaryText shadow-soft">
         <span>
-          Shared customer and order data syncs automatically every 15 seconds.
+          Customer records load from PostgreSQL. Orders, sales totals, and last-order dates are recalculated from linked sales orders every 15 seconds.
           {lastSyncedAt ? ` Last synced ${lastSyncedAt.toLocaleTimeString()}.` : ''}
         </span>
         <Button size="small" onClick={() => loadCustomers({ showLoading: false })}>
@@ -495,35 +501,34 @@ export default function CustomersPage() {
         </div>
       ) : null}
 
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2">
+      <div className="mb-4 rounded-2xl border border-border bg-card px-4 py-3 shadow-soft">
+        <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-helperText">Account Overview</div>
         <div className="flex flex-wrap gap-4 text-[13px] text-primaryText">
-          <span><strong>{filteredCustomers.length}</strong> Customers</span>
-          <span><strong>{orderTotal}</strong> Orders</span>
-          <span><strong>{formatCurrency(salesTotal)}</strong> Total Sales</span>
-          <span><strong>{waitingCount}</strong> Waiting</span>
+          <span><strong>{filteredCustomers.filter((customer) => customer.lastOrder).length}</strong> Accounts With Order History</span>
+          <span><strong>{filteredCustomers.filter((customer) => customer.paymentTerm).length}</strong> Payment Terms Set</span>
         </div>
       </div>
 
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-3 shadow-soft">
         <SearchBar value={query} onChange={handleSearch} placeholder="Search Customer / Contact / Phone / Address / Payment Term" />
         <Button variant="primary" onClick={openAddCustomerDrawer}>Add Customer</Button>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[460px_1fr]">
-        <section className="rounded-xl border border-border bg-card p-3">
-          <div className="mb-3 rounded-xl bg-warningBg p-3 text-sm text-warningText">
-            <strong>Step 1:</strong> Click a Customer below. The selected row turns bold and the detail opens on the right.
-          </div>
+        <section className="rounded-2xl border border-border bg-card p-3 shadow-soft">
 
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="font-title text-base font-semibold text-primaryText">Customer List</div>
+            <div>
+              <div className="font-title text-base font-semibold text-primaryText">Customer List</div>
+              <div className="text-xs text-helperText">Master account queue and recent business activity</div>
+            </div>
             <div className="flex items-center gap-2">
               <label className="text-xs font-medium text-secondaryText" htmlFor="customer-sort-left">Sort</label>
               <select
                 id="customer-sort-left"
                 value={sortKey}
                 onChange={(event) => handleSortChange(event.target.value as CustomerSortKey)}
-                className="h-8 rounded-full border border-border bg-white px-3 text-[13px] text-primaryText"
+                className="h-9 rounded-xl border border-border bg-white px-3 text-[13px] text-primaryText"
               >
                 <option value="customer-asc">Customer: A-Z</option>
                 <option value="customer-desc">Customer: Z-A</option>
@@ -533,6 +538,10 @@ export default function CustomersPage() {
                 <option value="orders-asc">Orders: Fewest</option>
               </select>
             </div>
+          </div>
+
+          <div className="mb-3 rounded-xl border border-accentText/15 bg-accentBg px-3 py-2 text-xs text-accentText">
+            Selected customer: <strong>{selectedCustomer?.name ?? 'None'}</strong>
           </div>
 
           <div className="overflow-hidden rounded-xl border border-border bg-card">
@@ -552,7 +561,7 @@ export default function CustomersPage() {
                     <tr
                       key={customer.name}
                       onClick={() => selectCustomer(customer)}
-                      className={`cursor-pointer hover:bg-page ${isSelected ? 'bg-page font-semibold' : ''}`}
+                      className={`cursor-pointer hover:bg-slate-50 ${isSelected ? 'bg-accentBg/70 font-semibold' : ''}`}
                     >
                       <td className="border-b border-border px-2 py-2 text-primaryText">{customer.name}</td>
                       <td className="border-b border-border px-2 py-2 text-center text-primaryText">{customer.orders}</td>
@@ -565,9 +574,9 @@ export default function CustomersPage() {
           </div>
         </section>
 
-        <section className="rounded-xl border-2 border-primaryButton/30 bg-white p-3">
+        <section className="rounded-2xl border border-primaryButton/20 bg-white p-3 shadow-soft">
           <div className="mb-3 rounded-xl bg-successBg p-3 text-sm text-successText">
-            <strong>Step 2:</strong> Review the selected Customer here. Current selection: <strong>{selectedCustomer?.name ?? 'None'}</strong>
+            <strong>Account Review Panel:</strong> Review profile, linked orders, and downstream activity. Current selection: <strong>{selectedCustomer?.name ?? 'None'}</strong>
           </div>
           <CustomerDetailPanel
             customer={selectedCustomer}
@@ -699,6 +708,15 @@ function CustomerDetailPanel({
 
   const customerSalesTotal = orders.reduce((sum, order) => sum + Number(order.subtotal || 0), 0);
   const paymentStatuses = Array.from(new Set(orders.map((order) => order.payment).filter(Boolean))).join(' / ') || '—';
+  const openOrders = orders.filter((order) => (order.fulfillmentStatus ?? 'Open') === 'Open').length;
+  const unpaidOrders = orders.filter((order) => fallbackPaymentStatus(order) === 'Unpaid').length;
+  const waitingOrders = orders.filter((order) => order.payment.toLowerCase().includes('waiting')).length;
+  const nextAccountAction =
+    unpaidOrders > 0
+      ? 'Review unpaid order follow-up and future invoice collection status.'
+      : openOrders > 0
+        ? 'Monitor open orders and coordinate shipment planning.'
+        : 'Account is relatively stable. Review for future sales opportunity or profile maintenance.';
 
   return (
     <section className="rounded-xl border border-border bg-card p-3">
@@ -718,6 +736,22 @@ function CustomerDetailPanel({
       </div>
 
       <div className="mb-3 rounded-lg border border-border bg-page p-3">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="font-title text-[15px] font-semibold text-primaryText">Account Health</div>
+          <div className="text-xs text-helperText">ERP-style customer account summary</div>
+        </div>
+        <div className="mb-3 grid grid-cols-1 gap-2 md:grid-cols-4">
+          <ReadOnlyField label="Open Orders" value={String(openOrders)} />
+          <ReadOnlyField label="Unpaid Orders" value={String(unpaidOrders)} />
+          <ReadOnlyField label="Waiting Follow-up" value={String(waitingOrders)} />
+          <ReadOnlyField label="Lifetime Sales" value={formatCurrency(customerSalesTotal || customer.total)} />
+        </div>
+        <div className="rounded-md border border-accentText/15 bg-accentBg px-3 py-2 text-xs text-accentText">
+          <strong>Next recommended action:</strong> {nextAccountAction}
+        </div>
+      </div>
+
+      <div className="mb-3 rounded-lg border border-border bg-page p-3">
         <div className="mb-2 font-title text-[15px] font-semibold text-primaryText">Customer Profile</div>
         <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
           <ReadOnlyField label="Company Name" value={customer.name} />
@@ -730,6 +764,17 @@ function CustomerDetailPanel({
           <ReadOnlyField label="Default Shipping Address" value={customer.shippingAddress || 'Not set'} />
         </div>
         {customer.notes ? <div className="mt-2 text-xs text-secondaryText">Notes: {customer.notes}</div> : null}
+      </div>
+
+      <div className="mb-3 rounded-lg border border-border bg-page p-3">
+        <div className="mb-2 font-title text-[15px] font-semibold text-primaryText">Related Records</div>
+        <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+          <ReadOnlyField label="Related Sales Orders" value={orders.length > 0 ? `${orders.length} linked order(s)` : 'No linked orders'} />
+          <ReadOnlyField label="Future Invoice View" value={unpaidOrders > 0 ? 'Will matter once invoice module is added' : 'No immediate invoice pressure'} />
+        </div>
+        <p className="mt-2 text-xs text-secondaryText">
+          This account view is intended to grow into a customer workspace that combines profile, sales history, and billing visibility.
+        </p>
       </div>
 
       <div className="mb-2 rounded-lg bg-warningBg px-3 py-2 text-xs text-warningText">

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
+import { optionalPatchString, requiredPatchString } from '@/lib/server/input';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,23 +16,6 @@ type CustomerUpdateInput = {
   notes?: unknown;
 };
 
-function optionalString(value: unknown) {
-  if (value === undefined || value === null) return null;
-  const text = String(value).trim();
-  return text ? text : null;
-}
-
-function requiredIfIncluded(value: unknown, field: string) {
-  if (value === undefined) return undefined;
-
-  const text = optionalString(value);
-  if (!text) {
-    throw new Error(`Invalid ${field}`);
-  }
-
-  return text;
-}
-
 export async function PATCH(
   request: Request,
   { params }: { params: { id: string } },
@@ -43,15 +27,15 @@ export async function PATCH(
         id: params.id,
       },
       data: {
-        companyName: requiredIfIncluded(body.companyName, 'companyName'),
-        contactPerson: body.contactPerson === undefined ? undefined : optionalString(body.contactPerson),
-        phone: body.phone === undefined ? undefined : optionalString(body.phone),
-        email: body.email === undefined ? undefined : optionalString(body.email),
-        billingAddress: body.billingAddress === undefined ? undefined : optionalString(body.billingAddress),
-        shippingAddress: body.shippingAddress === undefined ? undefined : optionalString(body.shippingAddress),
-        paymentTerm: body.paymentTerm === undefined ? undefined : optionalString(body.paymentTerm),
-        salesRep: body.salesRep === undefined ? undefined : optionalString(body.salesRep),
-        notes: body.notes === undefined ? undefined : optionalString(body.notes),
+        companyName: requiredPatchString(body.companyName, 'companyName'),
+        contactPerson: optionalPatchString(body.contactPerson),
+        phone: optionalPatchString(body.phone),
+        email: optionalPatchString(body.email),
+        billingAddress: optionalPatchString(body.billingAddress),
+        shippingAddress: optionalPatchString(body.shippingAddress),
+        paymentTerm: optionalPatchString(body.paymentTerm),
+        salesRep: optionalPatchString(body.salesRep),
+        notes: optionalPatchString(body.notes),
       },
     });
 

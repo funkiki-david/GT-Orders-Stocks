@@ -1,5 +1,12 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
+import {
+  optionalPatchString,
+  patchNumberField,
+  patchNumberFieldWithDefault,
+  requiredPatchString,
+} from '@/lib/server/input';
+import { syncSalesOrderTotals } from '@/lib/server/sales-orders';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,36 +21,6 @@ type SalesOrderItemUpdateInput = {
   total?: unknown;
   palletLocationSnapshot?: unknown;
 };
-
-function optionalString(value: unknown) {
-  if (value === undefined) return undefined;
-  if (value === null) return null;
-  const text = String(value).trim();
-  return text ? text : null;
-}
-
-function requiredIfIncluded(value: unknown, field: string) {
-  if (value === undefined) return undefined;
-
-  const text = optionalString(value);
-  if (!text) {
-    throw new Error(`Invalid ${field}`);
-  }
-
-  return text;
-}
-
-function numberIfIncluded(value: unknown, field: string) {
-  if (value === undefined) return undefined;
-  if (value === null || value === '') return 0;
-
-  const numberValue = Number(value);
-  if (!Number.isFinite(numberValue)) {
-    throw new Error(`Invalid ${field}`);
-  }
-
-  return numberValue;
-}
 
 export async function PATCH(
   request: Request,
@@ -61,9 +38,9 @@ export async function PATCH(
       throw new Error('Invalid salesOrderItem');
     }
 
-    const qtyCtn = numberIfIncluded(body.qtyCtn, 'qtyCtn');
-    const unitPrice = numberIfIncluded(body.unitPrice, 'unitPrice');
-    const providedTotal = numberIfIncluded(body.total, 'total');
+    const qtyCtn = patchNumberFieldWithDefault(body.qtyCtn, 'qtyCtn', 0);
+    const unitPrice = patchNumberFieldWithDefault(body.unitPrice, 'unitPrice', 0);
+    const providedTotal = patchNumberFieldWithDefault(body.total, 'total', 0);
     const nextQty = qtyCtn ?? existingItem.qtyCtn;
     const nextUnitPrice = unitPrice ?? Number(existingItem.unitPrice);
     const total = providedTotal ?? (qtyCtn !== undefined || unitPrice !== undefined ? nextQty * nextUnitPrice : undefined);
@@ -74,32 +51,18 @@ export async function PATCH(
           id: params.id,
         },
         data: {
-          skuCode: requiredIfIncluded(body.skuCode, 'skuCode'),
-          productDescription: requiredIfIncluded(body.productDescription, 'productDescription'),
-          width: optionalString(body.width),
-          length: optionalString(body.length),
-          category: optionalString(body.category),
+          skuCode: requiredPatchString(body.skuCode, 'skuCode'),
+          productDescription: requiredPatchString(body.productDescription, 'productDescription'),
+          width: optionalPatchString(body.width),
+          length: optionalPatchString(body.length),
+          category: optionalPatchString(body.category),
           qtyCtn,
           unitPrice,
           total,
-          palletLocationSnapshot: optionalString(body.palletLocationSnapshot),
+          palletLocationSnapshot: optionalPatchString(body.palletLocationSnapshot),
         },
       });
-      const siblingItems = await transaction.salesOrderItem.findMany({
-        where: {
-          salesOrderId: updatedItem.salesOrderId,
-        },
-      });
-
-      await transaction.salesOrder.update({
-        where: {
-          id: updatedItem.salesOrderId,
-        },
-        data: {
-          totalQty: siblingItems.reduce((sum, item) => sum + item.qtyCtn, 0),
-          subtotal: siblingItems.reduce((sum, item) => sum + Number(item.total), 0),
-        },
-      });
+      await syncSalesOrderTotals(transaction, updatedItem.salesOrderId);
 
       return updatedItem;
     });

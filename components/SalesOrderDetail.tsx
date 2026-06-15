@@ -1,8 +1,16 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { SalesOrder, SalesOrderLineItem } from '@/lib/types';
 import { formatCurrency } from '@/lib/format';
+import {
+  canCreateShipment,
+  nextActionLabel,
+  normalizedPaymentStatus,
+  plannedShipmentSeed,
+  processModelNotes,
+  relatedRecordSummary,
+} from '@/lib/sales-order-workflow';
 import { Button } from './Button';
 import { DataTable } from './DataTable';
 import { StatusText } from './StatusText';
@@ -43,7 +51,7 @@ export function SalesOrderDetail({ order, onAddLine, onEditLine, onSaveDetails, 
   useEffect(() => {
     setDetailsDraft(order ? detailsDraftFromOrder(order) : null);
     setDetailsError('');
-  }, [order?.id, order?.invoice]);
+  }, [order]);
 
   const hasDetailsChanges = useMemo(() => {
     if (!order || !detailsDraft) return false;
@@ -63,7 +71,13 @@ export function SalesOrderDetail({ order, onAddLine, onEditLine, onSaveDetails, 
   }
 
   const fulfillmentStatus = order.fulfillmentStatus ?? 'Open';
-  const paymentStatus = order.paymentStatus ?? (order.payment?.toLowerCase().includes('paid') ? 'Paid' : 'Unpaid');
+  const paymentStatus = normalizedPaymentStatus(order);
+  const totalLines = order.items.length;
+  const nextAction = nextActionLabel(order);
+  const relatedRecords = relatedRecordSummary(order);
+  const processNotes = processModelNotes(order);
+  const shipmentPlan = plannedShipmentSeed(order);
+  const shipmentActionEnabled = canCreateShipment(order);
 
   async function saveDetails() {
     if (!order || !detailsDraft || !onSaveDetails) return;
@@ -85,6 +99,34 @@ export function SalesOrderDetail({ order, onAddLine, onEditLine, onSaveDetails, 
       <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="font-title text-[15px] font-semibold text-primaryText">Selected Sales Order</h2>
+          <p className="mt-0.5 text-xs text-helperText">Primary sales document for customer commitment, line review, and next-step operational handoff.</p>
+        </div>
+      </div>
+
+      <div className="mb-3 rounded-lg border border-border bg-page p-3">
+        <div className="mb-2 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="font-title text-[20px] font-semibold text-primaryText">{order.invoice}</div>
+            <div className="mt-1 text-xs text-secondaryText">
+              {order.customer} · Order Date {order.date || 'Not set'} · Ship Date {order.shipDate || 'Not set'}
+            </div>
+          </div>
+          {onUpdateStatus ? (
+            <Button variant="primary" size="small" onClick={() => onUpdateStatus(order)}>
+              Update Status
+            </Button>
+          ) : null}
+        </div>
+
+        <div className="mb-3 grid grid-cols-1 gap-2 md:grid-cols-4">
+          <HeaderMetric label="Fulfillment" value={<StatusText kind="fulfillment" value={fulfillmentStatus} />} />
+          <HeaderMetric label="Payment" value={<StatusText kind="payment" value={paymentStatus} />} />
+          <HeaderMetric label="Line Items" value={String(totalLines)} />
+          <HeaderMetric label="Subtotal" value={formatCurrency(order.subtotal)} />
+        </div>
+
+        <div className="rounded-lg border border-accentText/15 bg-accentBg px-3 py-2 text-xs text-accentText">
+          <strong>Next recommended action:</strong> {nextAction}
         </div>
       </div>
 
@@ -92,9 +134,7 @@ export function SalesOrderDetail({ order, onAddLine, onEditLine, onSaveDetails, 
         <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
           <div className="font-medium text-primaryText">Order Status</div>
           {onUpdateStatus ? (
-            <Button variant="primary" size="small" onClick={() => onUpdateStatus(order)}>
-              Update Status
-            </Button>
+            <span className="text-helperText">Use status update when the business stage changes.</span>
           ) : null}
         </div>
         <div className="flex flex-wrap gap-x-4 gap-y-1">
@@ -102,6 +142,28 @@ export function SalesOrderDetail({ order, onAddLine, onEditLine, onSaveDetails, 
           <span>Payment: <StatusText kind="payment" value={paymentStatus} /></span>
           {fulfillmentStatus === 'Cancelled' ? <span>Cancel Reason: {order.cancelReason || 'Not set'}</span> : null}
           {order.statusNotes ? <span>Notes: {order.statusNotes}</span> : null}
+        </div>
+      </div>
+
+      <div className="mb-3 rounded-lg border border-border bg-page p-3">
+        <div className="mb-2 font-title text-[15px] font-semibold text-primaryText">Process Model</div>
+        <div className="grid gap-2 text-xs text-secondaryText">
+          <div className="rounded-md border border-border bg-white px-3 py-2">
+            <strong className="text-primaryText">Fulfillment meaning:</strong> {processNotes.fulfillmentMeaning}
+          </div>
+          <div className="rounded-md border border-border bg-white px-3 py-2">
+            <strong className="text-primaryText">Billing meaning:</strong> {processNotes.billingMeaning}
+          </div>
+        </div>
+      </div>
+
+      <div className="mb-3 rounded-lg border border-border bg-page p-3">
+        <div className="mb-2 font-title text-[15px] font-semibold text-primaryText">Document Control</div>
+        <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+          <ReadOnlyField label="Customer" value={order.customer || 'Not set'} />
+          <ReadOnlyField label="PO Number" value={order.po || 'Not set'} />
+          <ReadOnlyField label="Ship Method" value={order.shipMethod || 'Not set'} />
+          <ReadOnlyField label="Payment Info" value={order.payment || 'Not set'} />
         </div>
       </div>
 
@@ -172,6 +234,52 @@ export function SalesOrderDetail({ order, onAddLine, onEditLine, onSaveDetails, 
         </div>
       ) : null}
 
+      <div className="mb-3 rounded-lg border border-border bg-page p-3">
+        <div className="mb-2 font-title text-[15px] font-semibold text-primaryText">Related Records</div>
+        <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+          <ReadOnlyField label="Future Shipment Record" value={relatedRecords.shipmentRecord} />
+          <ReadOnlyField label="Future Invoice Record" value={relatedRecords.invoiceRecord} />
+          <ReadOnlyField label="Shipment Readiness" value={relatedRecords.shipmentReadiness} />
+          <ReadOnlyField label="Invoice Readiness" value={relatedRecords.invoiceReadiness} />
+        </div>
+        <p className="mt-2 text-xs text-secondaryText">
+          Shipment and invoice modules are not implemented yet, but this order detail is now structured to act as the upstream source document.
+        </p>
+      </div>
+
+      <div className="mb-3 rounded-lg border border-border bg-page p-3">
+        <div className="mb-2 font-title text-[15px] font-semibold text-primaryText">Downstream Actions</div>
+        <div className="flex flex-wrap gap-2">
+          <Button size="small" disabled={!shipmentActionEnabled}>
+            Create Shipment
+          </Button>
+          <Button size="small" disabled>
+            Create Invoice
+          </Button>
+          <Button size="small" disabled={paymentStatus !== 'Unpaid'}>
+            Record Payment
+          </Button>
+        </div>
+        <p className="mt-2 text-xs text-secondaryText">
+          These actions are intentionally shown now to establish the formal ERP document flow: Sales Order first, then Shipment, then Invoice, then payment tracking.
+        </p>
+      </div>
+
+      <div className="mb-3 rounded-lg border border-border bg-page p-3">
+        <div className="mb-2 font-title text-[15px] font-semibold text-primaryText">Shipment Planning Seed</div>
+        <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+          <ReadOnlyField label="Source Sales Order" value={shipmentPlan.sourceOrder} />
+          <ReadOnlyField label="Customer" value={shipmentPlan.customer} />
+          <ReadOnlyField label="Planned Ship Date" value={shipmentPlan.shipDate} />
+          <ReadOnlyField label="Ship Method" value={shipmentPlan.shipMethod} />
+          <ReadOnlyField label="Total Qty (CTN)" value={String(shipmentPlan.totalQty)} />
+          <ReadOnlyField label="Line Count" value={String(shipmentPlan.lineCount)} />
+        </div>
+        <p className="mt-2 text-xs text-secondaryText">
+          This block defines the minimum source data a future Shipment document should inherit from the selected Sales Order.
+        </p>
+      </div>
+
       <DataTable
         rows={order.items}
         rowKey={(line, index) => `${line.sku}-${index}`}
@@ -210,6 +318,28 @@ export function SalesOrderDetail({ order, onAddLine, onEditLine, onSaveDetails, 
         <div className="text-xs text-secondaryText">Subtotal: <span className="text-primaryText">{formatCurrency(order.subtotal)}</span></div>
       </div>
     </section>
+  );
+}
+
+function HeaderMetric({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="rounded-lg border border-border bg-white px-3 py-2">
+      <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-helperText">{label}</div>
+      <div className="mt-1 text-sm font-semibold text-primaryText">{value}</div>
+    </div>
+  );
+}
+
+function ReadOnlyField({ label, value }: { label: string; value: string }) {
+  return (
+    <label className="block">
+      <span className="mb-1 block text-xs font-medium text-primaryText">{label}</span>
+      <input
+        value={value}
+        readOnly
+        className="h-8 w-full rounded-md border border-border bg-white px-2 text-[13px] text-primaryText"
+      />
+    </label>
   );
 }
 

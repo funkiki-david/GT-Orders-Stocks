@@ -10,6 +10,7 @@ const navItems = [
   { href: '/inventory', label: 'Inventory' },
   { href: '/customers', label: 'Customer' },
   { href: '/sales-orders', label: 'Sales Order' },
+  { href: '/shipments', label: 'Shipment' },
 ];
 
 type AppShellProps = {
@@ -38,13 +39,19 @@ export function AppShell({ children }: AppShellProps) {
 
   return (
     <div className="min-h-screen bg-page text-primaryText">
-      <header className="sticky top-0 z-20 border-b border-border bg-white px-6 pt-3">
+      <header className="sticky top-0 z-20 border-b border-border/80 bg-white/95 px-6 pt-3 backdrop-blur">
         <div className="mx-auto max-w-7xl">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <div className="font-title text-[22px] font-semibold text-primaryText">
-              GT Orders & Stocks <span className="font-body text-xs font-normal text-helperText">Version 0.5</span>
+            <div>
+              <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-accentText">ERP Workspace</div>
+              <div className="font-title text-[24px] font-semibold text-primaryText">
+                GT Orders & Stocks <span className="font-body text-xs font-normal text-helperText">Version 0.6</span>
+              </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <div className="rounded-full bg-accentBg px-3 py-1.5 text-xs font-medium text-accentText">
+                Live PostgreSQL
+              </div>
               <div className="rounded-full bg-successBg px-3 py-1.5 text-xs text-successText">
                 {role ? `Role: ${role}` : 'Role loading'}
               </div>
@@ -60,10 +67,10 @@ export function AppShell({ children }: AppShellProps) {
                   key={item.href}
                   href={item.href}
                   prefetch={false}
-                  className={`rounded-t-xl px-4 py-2 text-sm ${
+                  className={`rounded-t-xl px-4 py-2 text-sm transition ${
                     isActive
                       ? 'border border-b-page border-border bg-page font-semibold text-primaryText'
-                      : 'text-secondaryText hover:bg-page'
+                      : 'text-secondaryText hover:bg-page hover:text-primaryText'
                   }`}
                 >
                   {item.label}

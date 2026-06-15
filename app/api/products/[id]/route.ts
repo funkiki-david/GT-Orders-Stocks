@@ -1,5 +1,11 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
+import {
+  optionalPatchString,
+  patchNumberField,
+  patchNumberFieldWithDefault,
+  requiredPatchString,
+} from '@/lib/server/input';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,47 +18,6 @@ type ProductUpdateInput = {
   sellingPrice?: unknown;
 };
 
-function optionalString(value: unknown) {
-  if (value === undefined || value === null) return null;
-  const text = String(value).trim();
-  return text ? text : null;
-}
-
-function requiredIfIncluded(value: unknown) {
-  if (value === undefined) return undefined;
-
-  const text = optionalString(value);
-  if (!text) {
-    throw new Error('Required field is empty');
-  }
-
-  return text;
-}
-
-function numberIfIncluded(value: unknown) {
-  if (value === undefined) return undefined;
-  if (value === null || value === '') return 0;
-
-  const numberValue = Number(value);
-  if (!Number.isFinite(numberValue)) {
-    throw new Error('Number field is invalid');
-  }
-
-  return numberValue;
-}
-
-function optionalNumberIfIncluded(value: unknown) {
-  if (value === undefined) return undefined;
-  if (value === null || value === '') return null;
-
-  const numberValue = Number(value);
-  if (!Number.isFinite(numberValue)) {
-    throw new Error('Number field is invalid');
-  }
-
-  return numberValue;
-}
-
 export async function PATCH(
   request: Request,
   { params }: { params: { id: string } },
@@ -64,12 +29,12 @@ export async function PATCH(
         id: params.id,
       },
       data: {
-        skuCode: requiredIfIncluded(body.skuCode),
-        productName: requiredIfIncluded(body.productName),
-        category: body.category === undefined ? undefined : optionalString(body.category),
-        qtyCtn: numberIfIncluded(body.qtyCtn),
-        palletLocation: body.palletLocation === undefined ? undefined : optionalString(body.palletLocation),
-        sellingPrice: optionalNumberIfIncluded(body.sellingPrice),
+        skuCode: requiredPatchString(body.skuCode, 'skuCode'),
+        productName: requiredPatchString(body.productName, 'productName'),
+        category: optionalPatchString(body.category),
+        qtyCtn: patchNumberFieldWithDefault(body.qtyCtn, 'qtyCtn', 0),
+        palletLocation: optionalPatchString(body.palletLocation),
+        sellingPrice: patchNumberField(body.sellingPrice, 'sellingPrice'),
       },
     });
 
@@ -85,7 +50,7 @@ export async function PATCH(
         ok: false,
         error: 'Failed to update product',
       },
-      { status: error instanceof Error && error.message.includes('field') ? 400 : 500 },
+      { status: error instanceof Error && error.message.startsWith('Invalid') ? 400 : 500 },
     );
   }
 }

@@ -1,5 +1,12 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
+import {
+  optionalNumberField,
+  optionalStringField,
+  requiredNumberField,
+  requiredStringField,
+} from '@/lib/server/input';
+import { syncSalesOrderTotals } from '@/lib/server/sales-orders';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,57 +23,15 @@ type SalesOrderItemCreateInput = {
   palletLocationSnapshot?: unknown;
 };
 
-function optionalString(value: unknown) {
-  if (value === undefined || value === null) return null;
-  const text = String(value).trim();
-  return text ? text : null;
-}
-
-function requiredString(value: unknown, field: string) {
-  const text = optionalString(value);
-
-  if (!text) {
-    throw new Error(`Invalid ${field}`);
-  }
-
-  return text;
-}
-
-function requiredNumber(value: unknown, field: string) {
-  if (value === null || value === undefined || value === '') {
-    throw new Error(`Invalid ${field}`);
-  }
-
-  const numberValue = Number(value);
-
-  if (!Number.isFinite(numberValue) || numberValue < 0) {
-    throw new Error(`Invalid ${field}`);
-  }
-
-  return numberValue;
-}
-
-function optionalNumber(value: unknown, field: string) {
-  if (value === null || value === undefined || value === '') return null;
-
-  const numberValue = Number(value);
-
-  if (!Number.isFinite(numberValue) || numberValue < 0) {
-    throw new Error(`Invalid ${field}`);
-  }
-
-  return numberValue;
-}
-
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as SalesOrderItemCreateInput;
-    const salesOrderId = requiredString(body.salesOrderId, 'salesOrderId');
-    const skuCode = requiredString(body.skuCode, 'skuCode');
-    const productDescription = requiredString(body.productDescription, 'productDescription');
-    const qtyCtn = Math.trunc(requiredNumber(body.qtyCtn, 'qtyCtn'));
-    const unitPrice = requiredNumber(body.unitPrice, 'unitPrice');
-    const total = optionalNumber(body.total, 'total') ?? qtyCtn * unitPrice;
+    const salesOrderId = requiredStringField(body.salesOrderId, 'salesOrderId');
+    const skuCode = requiredStringField(body.skuCode, 'skuCode');
+    const productDescription = requiredStringField(body.productDescription, 'productDescription');
+    const qtyCtn = Math.trunc(requiredNumberField(body.qtyCtn, 'qtyCtn'));
+    const unitPrice = requiredNumberField(body.unitPrice, 'unitPrice');
+    const total = optionalNumberField(body.total, 'total') ?? qtyCtn * unitPrice;
 
     const createdSalesOrderItem = await prisma.$transaction(async (transaction) => {
       const existingOrder = await transaction.salesOrder.findUnique({
@@ -84,30 +49,16 @@ export async function POST(request: Request) {
           salesOrderId,
           skuCode,
           productDescription,
-          width: optionalString(body.width),
-          length: optionalString(body.length),
-          category: optionalString(body.category),
+          width: optionalStringField(body.width),
+          length: optionalStringField(body.length),
+          category: optionalStringField(body.category),
           qtyCtn,
           unitPrice,
           total,
-          palletLocationSnapshot: optionalString(body.palletLocationSnapshot),
+          palletLocationSnapshot: optionalStringField(body.palletLocationSnapshot),
         },
       });
-      const siblingItems = await transaction.salesOrderItem.findMany({
-        where: {
-          salesOrderId,
-        },
-      });
-
-      await transaction.salesOrder.update({
-        where: {
-          id: salesOrderId,
-        },
-        data: {
-          totalQty: siblingItems.reduce((sum, item) => sum + item.qtyCtn, 0),
-          subtotal: siblingItems.reduce((sum, item) => sum + Number(item.total), 0),
-        },
-      });
+      await syncSalesOrderTotals(transaction, salesOrderId);
 
       return createdItem;
     });

@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { AUTH_COOKIE, isUserRole } from '@/lib/auth';
 
-const protectedPaths = ['/inventory', '/customers', '/sales-orders'];
+const protectedPaths = ['/inventory', '/customers', '/sales-orders', '/shipments'];
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;

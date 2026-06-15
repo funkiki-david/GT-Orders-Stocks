@@ -5,6 +5,7 @@ import { AppShell } from '@/components/AppShell';
 import { Button } from '@/components/Button';
 import { Drawer } from '@/components/Drawer';
 import { FormField } from '@/components/FormField';
+import { MetricCard } from '@/components/MetricCard';
 import { PageHeader } from '@/components/PageHeader';
 import { SearchBar } from '@/components/SearchBar';
 import type { InventoryItem } from '@/lib/types';
@@ -262,6 +263,9 @@ export default function InventoryPage() {
   const totalAvailableQty = filteredItems.reduce((sum, item) => sum + Number(item.availableQty || 0), 0);
   const standardCount = filteredItems.filter((item) => item.category === 'Standard').length;
   const palletLocationCount = filteredItems.filter((item) => item.palletLocation?.trim()).length;
+  const negativeAvailableItems = filteredItems.filter((item) => item.availableQty < 0);
+  const noLocationItems = filteredItems.filter((item) => !item.palletLocation?.trim());
+  const highReservedItems = filteredItems.filter((item) => item.reservedQty > 0);
 
   function selectItem(item: InventoryProductItem) {
     setSelectedSku(item.sku);
@@ -368,10 +372,18 @@ export default function InventoryPage() {
 
   return (
     <AppShell>
-      <PageHeader title="Inventory" instruction="Step 1: select a SKU from the left. Step 2: review or edit SKU details on the right." />
+      <PageHeader
+        eyebrow="Master Data"
+        title="Inventory Control"
+        instruction="Manage SKU master records, monitor reserved stock from active sales orders, and review item-level availability before order fulfillment."
+        meta={['Live PostgreSQL', 'Reserved qty from active orders', 'Manual item maintenance']}
+      />
 
-      <div className="mb-3 rounded-xl border border-border bg-card p-2.5 text-xs text-secondaryText">
-        Product records load from PostgreSQL. Reserved and Available are calculated from active Sales Orders.
+      <div className="mb-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <MetricCard label="SKU Records" value={filteredItems.length} note="Visible after current search and filters" />
+        <MetricCard label="On Hand (CTN)" value={totalQty.toLocaleString()} note="Current physical quantity on product master" />
+        <MetricCard label="Reserved (CTN)" value={totalReservedQty.toLocaleString()} note="Demand from open and shipped sales orders" />
+        <MetricCard label="Available (CTN)" value={totalAvailableQty.toLocaleString()} note="On hand less reserved quantity" />
       </div>
 
       {isLoadingProducts ? (
@@ -386,9 +398,9 @@ export default function InventoryPage() {
         </div>
       ) : null}
 
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card p-2.5 text-xs text-secondaryText">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card px-4 py-3 text-sm text-secondaryText shadow-soft">
         <span>
-          Inventory availability syncs automatically every 15 seconds.
+          Inventory master data loads from PostgreSQL. Reserved and available quantities are recalculated automatically every 15 seconds.
           {lastSyncedAt ? ` Last synced ${lastSyncedAt.toLocaleTimeString()}.` : ''}
         </span>
         <Button size="small" onClick={() => loadProducts(selectedSku, { showLoading: false })}>
@@ -396,37 +408,44 @@ export default function InventoryPage() {
         </Button>
       </div>
 
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2">
+      <div className="mb-4 rounded-2xl border border-border bg-card px-4 py-3 shadow-soft">
+        <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-helperText">Operational Summary</div>
         <div className="flex flex-wrap gap-4 text-[13px] text-primaryText">
-          <span><strong>{filteredItems.length}</strong> SKU Records</span>
-          <span><strong>{totalQty.toLocaleString()}</strong> On Hand (CTN)</span>
-          <span><strong>{totalReservedQty.toLocaleString()}</strong> Reserved</span>
-          <span><strong>{totalAvailableQty.toLocaleString()}</strong> Available</span>
-          <span><strong>{standardCount}</strong> Standard</span>
-          <span><strong>{palletLocationCount}</strong> Locations Set</span>
+          <span><strong>{standardCount}</strong> Standard Items</span>
+          <span><strong>{palletLocationCount}</strong> Pallet Locations Set</span>
+          <span><strong>{Math.max(0, filteredItems.filter((item) => item.availableQty <= 0).length)}</strong> Zero or Negative Available</span>
         </div>
       </div>
 
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-4 rounded-2xl border border-warningText/20 bg-warningBg px-4 py-3 text-sm text-warningText shadow-soft">
+        <div className="mb-1 font-medium">Operational priorities</div>
+        <div className="flex flex-wrap gap-4">
+          <span><strong>{negativeAvailableItems.length}</strong> negative available SKUs need immediate review</span>
+          <span><strong>{highReservedItems.length}</strong> reserved SKUs should be checked against open order demand</span>
+          <span><strong>{noLocationItems.length}</strong> visible SKUs have no pallet location assigned</span>
+        </div>
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-3 shadow-soft">
         <SearchBar value={query} onChange={handleSearch} placeholder="Search SKU / Product Description / Category / Pallet Location" />
         <Button variant="primary" onClick={openAddDrawer}>Add SKU</Button>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[460px_1fr]">
-        <section className="rounded-xl border border-border bg-card p-3">
-          <div className="mb-3 rounded-xl bg-warningBg p-3 text-sm text-warningText">
-            <strong>Step 1:</strong> Click a SKU below. The selected row turns bold and the detail opens on the right.
-          </div>
+        <section className="rounded-2xl border border-border bg-card p-3 shadow-soft">
 
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="font-title text-base font-semibold text-primaryText">SKU List</div>
+            <div>
+              <div className="font-title text-base font-semibold text-primaryText">SKU List</div>
+              <div className="text-xs text-helperText">Working queue for product master review</div>
+            </div>
             <div className="flex items-center gap-2">
               <label className="text-xs font-medium text-secondaryText" htmlFor="inventory-sort-left">Sort</label>
               <select
                 id="inventory-sort-left"
                 value={sortKey}
                 onChange={(event) => handleSortChange(event.target.value as InventorySortKey)}
-                className="h-8 rounded-full border border-border bg-white px-3 text-[13px] text-primaryText"
+                className="h-9 rounded-xl border border-border bg-white px-3 text-[13px] text-primaryText"
               >
                 <option value="sku-asc">SKU: A-Z</option>
                 <option value="sku-desc">SKU: Z-A</option>
@@ -439,6 +458,10 @@ export default function InventoryPage() {
                 <option value="category-asc">Category: A-Z</option>
               </select>
             </div>
+          </div>
+
+          <div className="mb-3 rounded-xl border border-accentText/15 bg-accentBg px-3 py-2 text-xs text-accentText">
+            Selected SKU: <strong>{selectedItem?.sku ?? 'None'}</strong>
           </div>
 
           <div className="overflow-hidden rounded-xl border border-border bg-card">
@@ -460,7 +483,7 @@ export default function InventoryPage() {
                     <tr
                       key={item.sku}
                       onClick={() => selectItem(item)}
-                      className={`cursor-pointer hover:bg-page ${isSelected ? 'bg-page font-semibold' : ''}`}
+                      className={`cursor-pointer hover:bg-slate-50 ${isSelected ? 'bg-accentBg/70 font-semibold' : ''}`}
                     >
                       <td className="border-b border-border px-2 py-2 text-primaryText">{item.sku}</td>
                       <td className="border-b border-border px-2 py-2 text-primaryText">{item.category}</td>
@@ -484,14 +507,16 @@ export default function InventoryPage() {
           </div>
         </section>
 
-        <section className="rounded-xl border-2 border-primaryButton/30 bg-white p-3">
+        <section className="rounded-2xl border border-primaryButton/20 bg-white p-3 shadow-soft">
           <div className="mb-3 rounded-xl bg-successBg p-3 text-sm text-successText">
-            <strong>Step 2:</strong> Review the selected SKU here. Current selection: <strong>{selectedItem?.sku ?? 'None'}</strong>
+            <strong>Item Review Panel:</strong> Review selected SKU master data and recent edit activity. Current selection: <strong>{selectedItem?.sku ?? 'None'}</strong>
           </div>
           <InventoryDetailPanel
             item={selectedItem}
             onEditItem={openEditDrawer}
             activities={editingActivities.filter((activity) => activity.sku === selectedItem?.sku)}
+            hasNegativeAvailability={(selectedItem?.availableQty ?? 0) < 0}
+            isMissingLocation={!selectedItem?.palletLocation?.trim()}
           />
         </section>
       </div>
@@ -561,10 +586,14 @@ function InventoryDetailPanel({
   item,
   onEditItem,
   activities,
+  hasNegativeAvailability,
+  isMissingLocation,
 }: {
   item?: InventoryProductItem;
   onEditItem: (item: InventoryProductItem) => void;
   activities: EditingActivity[];
+  hasNegativeAvailability: boolean;
+  isMissingLocation: boolean;
 }) {
   if (!item) {
     return (
@@ -603,6 +632,20 @@ function InventoryDetailPanel({
         <p className="mt-2 text-xs text-secondaryText">
           Reserved is calculated from Open and Shipped Sales Orders for this SKU. Cancelled and Billed Closed orders are excluded.
         </p>
+      </div>
+
+      <div className="mb-3 rounded-lg border border-border bg-page p-3">
+        <div className="mb-2 font-title text-[15px] font-semibold text-primaryText">Operational Priority</div>
+        <div className="grid gap-2 text-xs text-secondaryText">
+          <div className={`rounded-md border px-3 py-2 ${hasNegativeAvailability ? 'border-red-200 bg-red-50 text-red-700' : 'border-border bg-white'}`}>
+            <strong className="text-primaryText">Availability risk:</strong>{' '}
+            {hasNegativeAvailability ? 'Available quantity is below zero. Review open orders and stock counts immediately.' : 'Available quantity is within a safe non-negative range.'}
+          </div>
+          <div className={`rounded-md border px-3 py-2 ${isMissingLocation ? 'border-warningText/20 bg-warningBg text-warningText' : 'border-border bg-white'}`}>
+            <strong className="text-primaryText">Location completeness:</strong>{' '}
+            {isMissingLocation ? 'Pallet location is missing. This SKU may be harder for warehouse picking.' : 'Pallet location is recorded for warehouse reference.'}
+          </div>
+        </div>
       </div>
 
       <div className="mb-3 rounded-lg border border-border bg-page p-3">

@@ -1,5 +1,11 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
+import {
+  optionalNumberField,
+  optionalNumberFieldWithDefault,
+  optionalStringField,
+  requiredStringField,
+} from '@/lib/server/input';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,43 +17,6 @@ type ProductInput = {
   palletLocation?: unknown;
   sellingPrice?: unknown;
 };
-
-function optionalString(value: unknown) {
-  if (value === undefined || value === null) return null;
-  const text = String(value).trim();
-  return text ? text : null;
-}
-
-function requiredString(value: unknown) {
-  const text = optionalString(value);
-  if (!text) {
-    throw new Error('Required field is missing');
-  }
-
-  return text;
-}
-
-function numberField(value: unknown, fallback = 0) {
-  if (value === undefined || value === null || value === '') return fallback;
-  const numberValue = Number(value);
-
-  if (!Number.isFinite(numberValue)) {
-    throw new Error('Number field is invalid');
-  }
-
-  return numberValue;
-}
-
-function optionalNumberField(value: unknown) {
-  if (value === undefined || value === null || value === '') return null;
-  const numberValue = Number(value);
-
-  if (!Number.isFinite(numberValue)) {
-    throw new Error('Number field is invalid');
-  }
-
-  return numberValue;
-}
 
 export async function GET() {
   try {
@@ -104,12 +73,12 @@ export async function POST(request: Request) {
     const body = (await request.json()) as ProductInput;
     const product = await prisma.product.create({
       data: {
-        skuCode: requiredString(body.skuCode),
-        productName: requiredString(body.productName),
-        category: optionalString(body.category),
-        qtyCtn: numberField(body.qtyCtn),
-        palletLocation: optionalString(body.palletLocation),
-        sellingPrice: optionalNumberField(body.sellingPrice),
+        skuCode: requiredStringField(body.skuCode, 'skuCode'),
+        productName: requiredStringField(body.productName, 'productName'),
+        category: optionalStringField(body.category),
+        qtyCtn: optionalNumberFieldWithDefault(body.qtyCtn, 'qtyCtn', 0),
+        palletLocation: optionalStringField(body.palletLocation),
+        sellingPrice: optionalNumberField(body.sellingPrice, 'sellingPrice'),
       },
     });
 
@@ -125,7 +94,7 @@ export async function POST(request: Request) {
         ok: false,
         error: 'Failed to create product',
       },
-      { status: error instanceof Error && error.message.includes('field') ? 400 : 500 },
+      { status: error instanceof Error && error.message.startsWith('Invalid') ? 400 : 500 },
     );
   }
 }
